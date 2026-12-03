@@ -59,7 +59,7 @@ mkdir -m 0700 "$smoke_home/runtime"
 chown -R nobody:nogroup "$smoke_home"
 cd "$smoke_home"
 runuser -u nobody -- env HOME="$smoke_home" XDG_RUNTIME_DIR="$smoke_home/runtime" \
-  GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 GSK_RENDERER=cairo \
+  SHELL=/bin/bash GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 GSK_RENDERER=cairo \
   xvfb-run -a dbus-run-session -- bash -seuo pipefail -- "$app_id" <<'SMOKE'
 app_id=$1
 gdbus call --session --timeout 30 --dest "$app_id" \
