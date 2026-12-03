@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 
 import re
-from urllib.request import urlopen
+import subprocess
 from xml.etree import ElementTree
 
 
 def download(url):
-    with urlopen(url, timeout=30) as response:
-        return response.read()
+    return subprocess.check_output(
+        ["curl", "-fsSL", "--proto", "=https", "--retry", "3", "--max-time", "30", url]
+    )
 
 
 def main():
