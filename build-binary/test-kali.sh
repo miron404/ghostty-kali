@@ -56,10 +56,13 @@ desktop-file-validate "$desktop_file"
 smoke_home=$(mktemp -d)
 trap 'rm -rf "$smoke_home"' EXIT
 mkdir -m 0700 "$smoke_home/runtime"
+# Desktop activation otherwise uses nobody's login shell (nologin).
+mkdir -p "$smoke_home/.config/ghostty"
+printf '%s\n' 'command = /bin/bash' > "$smoke_home/.config/ghostty/config.ghostty"
 chown -R nobody:nogroup "$smoke_home"
 cd "$smoke_home"
 runuser -u nobody -- env HOME="$smoke_home" XDG_RUNTIME_DIR="$smoke_home/runtime" \
-  SHELL=/bin/bash GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 GSK_RENDERER=cairo \
+  GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 GSK_RENDERER=cairo \
   xvfb-run -a dbus-run-session -- bash -seuo pipefail -- "$app_id" <<'SMOKE'
 app_id=$1
 gdbus call --session --timeout 30 --dest "$app_id" \
