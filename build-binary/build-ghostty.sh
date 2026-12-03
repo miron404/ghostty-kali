@@ -81,6 +81,9 @@ case "$DISTRO_VERSION" in
       }' debian/control
     # An absolute path also works for D-Bus activation on non-systemd sessions.
     export GHOSTTY_BUILD_FLAGS="-Dgtk-wayland=true -Dgtk-x11=true -Dinstalled-exe-path=/usr/bin/ghostty"
+    # The Zig install step copies the compiled entry without tic's symlink.
+    printf '%s\n' 'usr/share/terminfo/x/xterm-ghostty usr/share/terminfo/g/ghostty' \
+      > debian/ghostty.links
     BUILD_DEP_CHECK=
     # Kali's HarfBuzz supports the upstream binding. Keep the bz2 workaround
     # only when the system has no bzip2 pkg-config module.

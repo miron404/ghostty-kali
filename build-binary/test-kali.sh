@@ -42,7 +42,8 @@ app_id=com.mitchellh.ghostty
 desktop_file=/usr/share/applications/$app_id.desktop
 dbus_service=/usr/share/dbus-1/services/$app_id.service
 test -f "/usr/share/metainfo/$app_id.metainfo.xml"
-test -f /usr/share/terminfo/g/ghostty
+infocmp -x xterm-ghostty >/dev/null
+infocmp -x ghostty >/dev/null
 grep -Fx 'DBusActivatable=true' "$desktop_file"
 grep -Fx "Name=$app_id" "$dbus_service"
 grep -q '^Exec=/usr/bin/ghostty ' "$dbus_service"
