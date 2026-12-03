@@ -1,0 +1,112 @@
+name: Kali Rolling
+
+on:
+  schedule:
+    - cron: '37 2 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish a new release when run on the default branch
+        type: boolean
+        default: true
+  push:
+    branches: ['**']
+    paths:
+      - '.github/workflows/binary-build.yml'
+      - '.github/workflows/kali-rolling.yml'
+      - 'build-binary/**'
+      - 'build-ppa/ghostty/debian/**'
+      - 'build-ppa/materialize-zig-pkgs.sh'
+  pull_request:
+    paths:
+      - '.github/workflows/binary-build.yml'
+      - '.github/workflows/kali-rolling.yml'
+      - 'build-binary/**'
+      - 'build-ppa/ghostty/debian/**'
+      - 'build-ppa/materialize-zig-pkgs.sh'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ghostty_version: ${{ steps.upstream.outputs.ghostty_version }}
+      zig_version: ${{ steps.upstream.outputs.zig_version }}
+      published: ${{ steps.release.outputs.published }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Resolve stable Ghostty and its Zig version
+        id: upstream
+        run: python3 build-binary/resolve-stable.py >> "$GITHUB_OUTPUT"
+      - name: Check for a published Kali release
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: kali-v${{ steps.upstream.outputs.ghostty_version }}
+        run: |
+          published=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"$TAG\" and .draft == false) | .id")
+          if [[ -n "$published" ]]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "Release $TAG already published" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  build:
+    needs: discover
+    if: github.event_name != 'schedule' || needs.discover.outputs.published != 'true'
+    uses: ./.github/workflows/binary-build.yml
+    with:
+      build_matrix: |
+        {
+          "include": [{
+            "builds": {
+              "distro": "kali",
+              "version": "kali-rolling",
+              "image": "kalilinux/kali-rolling:latest"
+            },
+            "arch": "amd64",
+            "runner": "ubuntu-latest"
+          }]
+        }
+      version_type: release
+      ghostty_version: ${{ needs.discover.outputs.ghostty_version }}
+      zig_version: ${{ needs.discover.outputs.zig_version }}
+
+  publish:
+    needs: [discover, build]
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publish)) &&
+      needs.discover.outputs.published != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package-kali-kali-rolling-amd64-${{ needs.discover.outputs.zig_version }}
+      - name: Generate SHA256 checksums
+        run: sha256sum ghostty_*_amd64_kali-rolling.deb > SHA256SUMS
+      - name: Publish Kali Rolling release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: kali-v${{ needs.discover.outputs.ghostty_version }}
+          target_commitish: ${{ github.sha }}
+          name: Ghostty ${{ needs.discover.outputs.ghostty_version }} for Kali Rolling (amd64)
+          body: Install the verified package with `sudo apt install ./ghostty_*_amd64_kali-rolling.deb`.
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            ghostty_*_amd64_kali-rolling.deb
+            SHA256SUMS

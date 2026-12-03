@@ -1,6 +1,7 @@
 ARG DISTRO_VERSION="26.10"
 ARG DISTRO="ubuntu"
-FROM ${DISTRO}:${DISTRO_VERSION}
+ARG BASE_IMAGE=${DISTRO}:${DISTRO_VERSION}
+FROM ${BASE_IMAGE}
 
 ARG DISTRO_VERSION
 ENV DISTRO_VERSION=${DISTRO_VERSION}
@@ -8,10 +9,12 @@ ARG DISTRO
 ENV DISTRO=${DISTRO}
 
 # Install Dependencies
-RUN DEBIAN_FRONTEND="noninteractive" apt-get -qq update && \
-    apt-get -qq -y --no-install-recommends install \
+RUN export DEBIAN_FRONTEND=noninteractive && \
+    apt-get -o Acquire::Retries=3 -qq --error-on=any update && \
+    apt-get -o Acquire::Retries=3 -qq -y --no-install-recommends install \
     # Build Tools
     build-essential \
+    ca-certificates \
     debhelper \
     devscripts \
     fakeroot \
@@ -21,6 +24,7 @@ RUN DEBIAN_FRONTEND="noninteractive" apt-get -qq update && \
     lsb-release \
     minisign \
     pandoc \
+    pkgconf \
     quilt \
     wget \
     # Ghostty Dependencies
@@ -29,19 +33,20 @@ RUN DEBIAN_FRONTEND="noninteractive" apt-get -qq update && \
     libadwaita-1-dev \
     libgtk-4-dev \
     libxml2-utils && \
-    # Install libgtk4-layer-shell-dev but not on Debian
-    if [ "$DISTRO" = "ubuntu" ]; then \
+    if [ "$DISTRO" = "ubuntu" ] || [ "$DISTRO" = "kali" ]; then \
         apt-get -qq -y --no-install-recommends install libgtk4-layer-shell-dev; \
+    fi && \
+    if [ "$DISTRO" = "kali" ]; then \
+        apt-get -qq -y --no-install-recommends install gcc-multilib; \
     fi && \
     # Clean up for better caching
     rm -rf /var/lib/apt/lists/*
 
 # Install zig
 # https://ziglang.org/download/
-ARG ZIG_VERSION="0.14.1"
-RUN echo "https://ziglang.org/download/$ZIG_VERSION/zig-$(uname -m)-linux-$ZIG_VERSION.tar.xz"
-RUN wget -q "https://ziglang.org/download/$ZIG_VERSION/zig-$(uname -m)-linux-$ZIG_VERSION.tar.xz" && \
-    wget -q "https://ziglang.org/download/$ZIG_VERSION/zig-$(uname -m)-linux-$ZIG_VERSION.tar.xz.minisig" && \
+ARG ZIG_VERSION="0.17.1"
+RUN wget -nv --tries=3 "https://ziglang.org/download/$ZIG_VERSION/zig-$(uname -m)-linux-$ZIG_VERSION.tar.xz" && \
+    wget -nv --tries=3 "https://ziglang.org/download/$ZIG_VERSION/zig-$(uname -m)-linux-$ZIG_VERSION.tar.xz.minisig" && \
     minisign -Vm "zig-$(uname -m)-linux-$ZIG_VERSION.tar.xz" -P "RWSGOq2NVecA2UPNdBUZykf1CCb147pkmdtYxgb3Ti+JO/wCYvhbAb/U" && \
     tar -xf "zig-$(uname -m)-linux-$ZIG_VERSION.tar.xz" -C /opt && \
     rm zig-* && \

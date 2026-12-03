@@ -17,15 +17,22 @@ on:
         required: false
         type: string
         default: "tip"
+      ghostty_version:
+        description: Stable Ghostty version to build
+        required: false
+        type: string
 
 jobs:
   build-ghostty:
     name: Ghostty Binary
-    timeout-minutes: 25
+    timeout-minutes: ${{ matrix.builds.distro == 'kali' && 45 || 25 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(inputs.build_matrix) }}
     runs-on: ${{ matrix.runner }}
+    env:
+      BUILD_IMAGE: ghostty:${{ matrix.builds.distro }}-${{ matrix.builds.version }}-${{ matrix.arch }}-${{ inputs.zig_version }}
+      BASE_IMAGE: ${{ matrix.builds.image || format('{0}:{1}', matrix.builds.distro, matrix.builds.version) }}
     steps:
         # See the docs: https://github.com/docker/build-push-action
       - name: Set up Docker Buildx
@@ -36,35 +43,56 @@ jobs:
       - name: Build Docker Image
         uses: docker/build-push-action@v6
         with:
-          tags: ghostty:${{ matrix.builds.distro }}-${{ matrix.builds.version }}-${{ matrix.arch }}-${{ inputs.zig_version }}
+          tags: ${{ env.BUILD_IMAGE }}
           context: "{{defaultContext}}:build-binary"
           build-args: |
+            BASE_IMAGE=${{ env.BASE_IMAGE }}
             DISTRO=${{ matrix.builds.distro }}
             DISTRO_VERSION=${{ matrix.builds.version }}
             ZIG_VERSION=${{ inputs.zig_version }}
+          platforms: linux/${{ matrix.arch }}
+          pull: ${{ matrix.builds.distro == 'kali' }}
           push: false
           load: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Checkout ghostty-ubuntu
+      - name: Check out packaging
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Build Ghostty
+        env:
+          VERSION_TYPE: ${{ inputs.version_type }}
+          GHOSTTY_VERSION: ${{ inputs.ghostty_version }}
         run: |
-          docker run --rm -v$PWD:/workspace -w /workspace ghostty:${{ matrix.builds.distro }}-${{ matrix.builds.version }}-${{ matrix.arch }}-${{ inputs.zig_version }} /bin/bash build-binary/build-ghostty.sh ${{ inputs.version_type }}
+          docker run --rm -v "$PWD:/workspace" -w /workspace "$BUILD_IMAGE" \
+            /bin/bash build-binary/build-ghostty.sh "$VERSION_TYPE" "$GHOSTTY_VERSION"
           mv ./build-binary/ghostty_*.deb ./
 
       - name: Lint .deb Package
         # Lintian shouldn't fail our build yet
-        run: docker run --rm -v$PWD:/workspace -w /workspace ghostty:${{ matrix.builds.distro }}-${{ matrix.builds.version }}-${{ matrix.arch }}-${{ inputs.zig_version }} lintian ghostty_*.deb || true
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace "$BUILD_IMAGE" lintian ghostty_*.deb || true
 
       - name: Test Installation
-        run: docker run --rm -v$PWD:/workspace -w /workspace ghostty:${{ matrix.builds.distro }}-${{ matrix.builds.version }}-${{ matrix.arch }}-${{ inputs.zig_version }} dpkg -i ghostty_*.deb
+        if: matrix.builds.distro != 'kali'
+        run: docker run --rm -v "$PWD:/workspace" -w /workspace "$BUILD_IMAGE" dpkg -i ghostty_*.deb
+
+      - name: Test installation and desktop launch in clean Kali Rolling
+        if: matrix.builds.distro == 'kali'
+        env:
+          GHOSTTY_VERSION: ${{ inputs.ghostty_version }}
+          ZIG_VERSION: ${{ inputs.zig_version }}
+        run: |
+          docker run --rm --init --pull always --platform linux/amd64 \
+            -v "$PWD:/workspace:ro" -w /workspace "$BASE_IMAGE" \
+            bash build-binary/test-kali.sh "$GHOSTTY_VERSION" "$ZIG_VERSION" ghostty_*_amd64_kali-rolling.deb
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
           name: package-${{ matrix.builds.distro }}-${{ matrix.builds.version }}-${{ matrix.arch }}-${{ inputs.zig_version }}
           retention-days: 7
+          if-no-files-found: error
           path: ghostty_*.deb

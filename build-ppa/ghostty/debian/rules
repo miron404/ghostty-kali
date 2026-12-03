@@ -17,7 +17,8 @@ override_dh_auto_install:
 		-Dcpu=baseline \
 		-Dpie=true \
 		-Demit-docs \
-		-Dversion-string=$(GHOSTTY_VERSION)
+		-Dversion-string=$(GHOSTTY_VERSION) \
+		$(GHOSTTY_BUILD_FLAGS)
 
 	# TODO: Consider passing -Dstrip=false to zig build and producing a
 	# ghostty-dbgsym package (see ghostty-debian PR #11).

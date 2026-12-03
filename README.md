@@ -5,14 +5,42 @@
 
 ![Ghostty Logo](ghostty-logo.png)
 
-# Ghostty Ubuntu
+# Ghostty for Kali Linux and Ubuntu
 
-This repository contains build scripts to produce an _unofficial_ Ubuntu/Debian
-package (.deb) and PPA for [Ghostty](https://ghostty.org).
+This repository builds unofficial native packages (.deb) for
+[Ghostty](https://ghostty.org) on Kali Linux, Debian, and Ubuntu, and provides
+packaging for the Ubuntu PPA.
 
-This is an unofficial community project to provide a package that's easy to
-install on Ubuntu. If you're looking for the Ghostty source code, see
-[ghostty-org/ghostty](https://github.com/ghostty-org/ghostty).
+The [Ghostty source code](https://github.com/ghostty-org/ghostty) is maintained
+upstream.
+
+## Kali Linux Rolling (amd64)
+
+1. Download the `ghostty_*_amd64_kali-rolling.deb` and `SHA256SUMS` assets from
+   the same `kali-v*` release on the [Releases page](https://github.com/miron404/ghostty-kali/releases).
+2. Open a terminal in the download directory, verify the checksum, and install
+   the package. APT installs its dependencies from your Kali repositories.
+
+   ```sh
+   sha256sum --check SHA256SUMS &&
+     sudo apt update &&
+     sudo apt install ./ghostty_*_amd64_kali-rolling.deb
+   ghostty --version
+   ```
+
+3. Launch Ghostty from your application menu or run `ghostty` in your graphical
+   session.
+
+To upgrade, download the two assets from the new release into a fresh directory
+and repeat the installation. The [Kali Rolling workflow](.github/workflows/kali-rolling.yml)
+checks for a new stable Ghostty release daily at 02:37 UTC. It builds in the
+official `kalilinux/kali-rolling` image, using Kali packages for system
+dependencies and the signed upstream Zig compiler required by Ghostty.
+
+Use **Actions → Kali Rolling → Run workflow** to build on demand. On the
+repository's default branch, the **publish** option publishes a new release if
+the installation and Xvfb tests pass. Each build also uploads the tested DEB as
+a workflow artifact.
 
 > [!NOTE]
 > [Ghostty is in the official Ubuntu
@@ -24,7 +52,7 @@ install on Ubuntu. If you're looking for the Ghostty source code, see
 > enough for you, that may be the better option. If you want the most recent
 > version of Ghostty, the PPA below will allow you to install it.
 
-## Install/Update
+## Ubuntu PPA installation and updates
 
 :rocket: Add the [Launchpad PPA](https://launchpad.net/~mkasberg/+archive/ubuntu/ghostty-ubuntu)
 and install Ghostty:
