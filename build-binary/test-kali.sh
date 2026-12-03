@@ -48,7 +48,8 @@ grep -Fx "Name=$app_id" "$dbus_service"
 grep -q '^Exec=/usr/bin/ghostty ' "$dbus_service"
 
 apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-  dbus-daemon desktop-file-utils fonts-dejavu-core libgl1-mesa-dri x11-utils xauth xvfb
+  dbus-daemon desktop-file-utils fonts-dejavu-core libgl1-mesa-dri \
+  libglib2.0-bin x11-utils xauth xvfb
 desktop-file-validate "$desktop_file"
 
 smoke_home=$(mktemp -d)
@@ -58,19 +59,25 @@ chown -R nobody:nogroup "$smoke_home"
 cd "$smoke_home"
 runuser -u nobody -- env HOME="$smoke_home" XDG_RUNTIME_DIR="$smoke_home/runtime" \
   GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 GSK_RENDERER=cairo \
-  xvfb-run -a dbus-run-session -- bash -euo pipefail -c '
-    app_id=$1
-    dbus-send --session --print-reply --reply-timeout=30000 --dest="$app_id" \
-      /com/mitchellh/ghostty org.freedesktop.Application.Activate dict:string:variant:
-    for ((attempt = 0; attempt < 20; attempt++)); do
-      windows=$(xwininfo -root -tree)
-      if grep -Fq "\"$app_id\"" <<< "$windows"; then
-        printf "%s\n" "$windows"
+  xvfb-run -a dbus-run-session -- bash -seuo pipefail -- "$app_id" <<'SMOKE'
+app_id=$1
+gdbus call --session --timeout 30 --dest "$app_id" \
+  --object-path /com/mitchellh/ghostty --method org.freedesktop.Application.Activate '{}'
+for ((attempt = 0; attempt < 20; attempt++)); do
+  windows=$(xwininfo -root -tree)
+  ids=$(awk -v class="\"$app_id\"" 'index($0, class) {print $1}' <<< "$windows")
+  if [ -n "$ids" ]; then
+    while IFS= read -r id; do
+      window=$(xwininfo -id "$id") || continue
+      if [[ "$window" == *"Map State: IsViewable"* ]]; then
+        printf '%s\n' "$window"
         exit 0
       fi
-      sleep 1
-    done
-    printf "%s\n" "$windows" >&2
-    echo "Ghostty did not create an X11 window" >&2
-    exit 1
-  ' bash "$app_id"
+    done <<< "$ids"
+  fi
+  sleep 1
+done
+printf '%s\n' "$windows" >&2
+echo "Ghostty did not map an X11 window" >&2
+exit 1
+SMOKE
